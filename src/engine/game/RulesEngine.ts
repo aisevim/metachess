@@ -53,6 +53,17 @@ export class RulesEngine {
     return safe
   }
 
+  isDrawByFiftyMoveRule(): boolean {
+    let halfMoveClock = 0
+    for (let i = this.history.length - 1; i >= 0; i--) {
+      const move = this.history[i]
+      if (move.piece.type === PieceType.Pawn || move.options?.capturedPiece)
+        break
+      halfMoveClock++
+    }
+    return halfMoveClock >= 100
+  }
+
   private hasLegalMoves(color: Color): boolean {
     return this.board.getAllPieces()
       .filter(p => p.color === color)

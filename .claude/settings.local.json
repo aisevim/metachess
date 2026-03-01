@@ -1,0 +1,16 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(npx tsc --noEmit)",
+      "Bash(npx vitest run tests/integration/game.test.ts)",
+      "Bash(ls /Users/apdilaydinalp/Dev/metachess/eslint.config*)",
+      "Bash(ls /Users/apdilaydinalp/Dev/metachess/.eslint*)",
+      "Bash(npx vitest run)",
+      "Bash(npx eslint tests/integration/game.test.ts)",
+      "Bash(ESLINT_NO_EDITOR_DETECTION=1 npx eslint tests/integration/game.test.ts)"
+    ],
+    "additionalDirectories": [
+      "/Users/apdilaydinalp/.claude/projects/-Users-apdilaydinalp-Dev-metachess"
+    ]
+  }
+}

@@ -1,7 +1,14 @@
 import { createGame, executeMoves, renderGrid } from 'tests/utils'
 import { describe, it } from 'vitest'
+import { AttackMapFactory } from '@/engine/attack/AttackMapFactory'
+import { AttackMapManager } from '@/engine/attack/AttackMapManager'
+import { BoardFactory } from '@/engine/board/BoardFactory'
 import { Position } from '@/engine/board/Position'
+import { Game } from '@/engine/game/Game'
 import { PieceType } from '@/engine/pieces/enums/PieceType'
+import { King } from '@/engine/pieces/types/King'
+import { Rook } from '@/engine/pieces/types/Rook'
+import { Color } from '@/engine/types/enums/color'
 
 describe('integration', () => {
   it('should initialize game with Pieces at good position', ({ expect }) => {
@@ -399,6 +406,135 @@ describe('integration', () => {
            A B C D E F G H 
         "
       `)
+    })
+  })
+
+  describe('draw rules', () => {
+    describe('three-fold repetition', () => {
+      it('should detect draw after the same position occurs 3 times', ({ expect }) => {
+        const game = createGame()
+
+        expect(game.isDrawByRepetition()).toBe(false)
+
+        // Cycle 1: Nf3, Nc6, Ng1, Nb8 → back to initial position (count = 2)
+        executeMoves(game, [
+          ['g1', 'f3'],
+          ['b8', 'c6'],
+          ['f3', 'g1'],
+          ['c6', 'b8'],
+        ])
+
+        expect(game.isDrawByRepetition()).toBe(false)
+
+        // Cycle 2: same moves again → initial position count = 3
+        executeMoves(game, [
+          ['g1', 'f3'],
+          ['b8', 'c6'],
+          ['f3', 'g1'],
+          ['c6', 'b8'],
+        ])
+
+        expect(game.isDrawByRepetition()).toBe(true)
+      })
+
+      it('should reset draw detection after undo', ({ expect }) => {
+        const game = createGame()
+
+        executeMoves(game, [
+          ['g1', 'f3'],
+          ['b8', 'c6'],
+          ['f3', 'g1'],
+          ['c6', 'b8'],
+          ['g1', 'f3'],
+          ['b8', 'c6'],
+          ['f3', 'g1'],
+          ['c6', 'b8'],
+        ])
+
+        expect(game.isDrawByRepetition()).toBe(true)
+
+        game.undoMove()
+
+        expect(game.isDrawByRepetition()).toBe(false)
+      })
+    })
+
+    describe('fifty-move rule', () => {
+      function createEndgameGame() {
+        const board = BoardFactory.empty()
+        const factory = new AttackMapFactory()
+        const attackMapManager = new AttackMapManager(board, factory)
+
+        board.setPieceAt(new Position('a1'), new King(Color.White, new Position('a1')))
+        board.setPieceAt(new Position('c1'), new Rook(Color.White, new Position('c1')))
+        board.setPieceAt(new Position('a8'), new King(Color.Black, new Position('a8')))
+        board.setPieceAt(new Position('c8'), new Rook(Color.Black, new Position('c8')))
+
+        attackMapManager.recomputeAll()
+        return new Game(board, attackMapManager)
+      }
+
+      it('should not detect draw before 100 half-moves', ({ expect }) => {
+        const game = createEndgameGame()
+
+        // 99 bouncing rook moves (no pawn, no capture)
+        for (let i = 0; i < 24; i++) {
+          executeMoves(game, [
+            ['c1', 'd1'],
+            ['c8', 'd8'],
+            ['d1', 'c1'],
+            ['d8', 'c8'],
+          ])
+        }
+        // 96 half-moves done, 3 more to reach 99
+        executeMoves(game, [
+          ['c1', 'd1'],
+          ['c8', 'd8'],
+          ['d1', 'c1'],
+        ])
+
+        expect(game.isDrawByFiftyMoveRule()).toBe(false)
+      })
+
+      it('should detect draw after 100 half-moves without pawn move or capture', ({ expect }) => {
+        const game = createEndgameGame()
+
+        // 100 bouncing rook moves (25 complete cycles × 4 half-moves)
+        for (let i = 0; i < 25; i++) {
+          executeMoves(game, [
+            ['c1', 'd1'],
+            ['c8', 'd8'],
+            ['d1', 'c1'],
+            ['d8', 'c8'],
+          ])
+        }
+
+        expect(game.isDrawByFiftyMoveRule()).toBe(true)
+      })
+
+      it('should reset the clock when a pawn moves', ({ expect }) => {
+        const game = createGame()
+
+        // 10 non-pawn non-capture moves
+        executeMoves(game, [
+          ['g1', 'f3'],
+          ['b8', 'c6'],
+          ['f3', 'g1'],
+          ['c6', 'b8'],
+          ['g1', 'f3'],
+          ['b8', 'c6'],
+          ['f3', 'g1'],
+          ['c6', 'b8'],
+          ['g1', 'f3'],
+          ['b8', 'c6'],
+        ])
+
+        // Pawn move resets the clock
+        executeMoves(game, [['f3', 'g1']])
+        executeMoves(game, [['e7', 'e5']])
+
+        expect(game.isDrawByFiftyMoveRule()).toBe(false)
+      })
     })
   })
 

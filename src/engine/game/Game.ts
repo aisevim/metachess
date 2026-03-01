@@ -2,20 +2,44 @@ import type { AttackMapManager } from '@/engine/attack/AttackMapManager'
 import type { IBoard } from '@/engine/board/IBoard'
 import type { Position } from '@/engine/board/Position'
 import type { MoveCommand } from '@/engine/moves/MoveCommand'
-import type { PieceType } from '@/engine/pieces/enums/PieceType'
 import type { Grid } from '@/engine/types/board'
 import { RulesEngine } from '@/engine/game/RulesEngine'
 import { PromotionMoveExecutor } from '@/engine/moves/execution/PromotionMoveExecutor'
+import { PieceType } from '@/engine/pieces/enums/PieceType'
 import { Color } from '@/engine/types/enums/color'
 
 export class Game {
   private rulesEngine: RulesEngine
   private currentTurn: Color
   private history: MoveCommand[] = []
+  private positionHistory: Map<string, number> = new Map()
 
   constructor(private board: IBoard, private attackMapManager: AttackMapManager) {
     this.rulesEngine = new RulesEngine(this.board, this.attackMapManager, this.history)
     this.currentTurn = Color.White
+    const initialHash = this.computePositionHash()
+    this.positionHistory.set(initialHash, 1)
+  }
+
+  private computePositionHash(): string {
+    const pieces = this.board.getAllPieces()
+      .map((p) => {
+        const castlingRelevant = p.type === PieceType.King || p.type === PieceType.Rook
+        const movedFlag = castlingRelevant ? (p.hasMoved ? 1 : 0) : ''
+        return `${p.type}${p.color}${p.position.x}${p.position.y}${movedFlag}`
+      })
+      .sort()
+      .join(',')
+
+    const lastMove = this.history.at(-1)
+    let enPassant = '-'
+    if (lastMove && lastMove.piece.type === PieceType.Pawn) {
+      const dy = Math.abs(lastMove.from.y - lastMove.to.y)
+      if (dy === 2)
+        enPassant = `${lastMove.to.x}${lastMove.to.y}`
+    }
+
+    return `${pieces}|${this.currentTurn}|${enPassant}`
   }
 
   switchTurn() {
@@ -40,6 +64,9 @@ export class Game {
     this.history.push(move)
     this.attackMapManager.recomputeAll()
     this.switchTurn()
+
+    const hash = this.computePositionHash()
+    this.positionHistory.set(hash, (this.positionHistory.get(hash) ?? 0) + 1)
   }
 
   private choosePromotionMoveIfNeeded(moves: MoveCommand[], promotion?: PieceType): MoveCommand {
@@ -55,10 +82,17 @@ export class Game {
   }
 
   undoMove() {
-    const lastMove = this.history.pop()
-    if (!lastMove)
+    if (this.history.length === 0)
       throw new Error('No moves to undo')
 
+    const hash = this.computePositionHash()
+    const count = this.positionHistory.get(hash) ?? 0
+    if (count <= 1)
+      this.positionHistory.delete(hash)
+    else
+      this.positionHistory.set(hash, count - 1)
+
+    const lastMove = this.history.pop()!
     lastMove.undo(this.board)
     this.attackMapManager.recomputeAll()
     this.switchTurn()
@@ -91,5 +125,13 @@ export class Game {
 
   getBoardSnapshot(): Grid {
     return this.board.toSnapshot().map(row => [...row])
+  }
+
+  isDrawByRepetition(): boolean {
+    return [...this.positionHistory.values()].some(count => count >= 3)
+  }
+
+  isDrawByFiftyMoveRule(): boolean {
+    return this.rulesEngine.isDrawByFiftyMoveRule()
   }
 }

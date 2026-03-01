@@ -1,0 +1,8 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(NODE_ENV=production npx eslint tests/integration/game.test.ts --no-cache)",
+      "Bash(npm run lint)"
+    ]
+  }
+}
